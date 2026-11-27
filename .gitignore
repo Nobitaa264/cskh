@@ -1,0 +1,21 @@
+@'
+.env
+.env.*
+!.env.example
+
+/vendor/
+/node_modules/
+
+*.log
+error_log
+.DS_Store
+Thumbs.db
+
+/phpunit-cache/
+/.phpunit.cache/
+
+reset_password.php
+reset_admin_password.php
+'@ | Set-Content -Encoding UTF8 .gitignore
+# File c?u hình b?o m?t
+config.php

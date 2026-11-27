@@ -1,0 +1,6 @@
+# Bảo vệ các file cấu hình, SQL và thư mục kiểm thử khỏi truy cập trực tiếp qua HTTP
+<FilesMatch "^(config\.php|database\.sql|migration_v2\.sql|composer\.json|composer\.lock|phpunit\.xml|README\.md)$">
+    Require all denied
+</FilesMatch>
+
+RedirectMatch 403 ^.*/(test|vendor|\.phpunit\.cache)(/.*)?$
