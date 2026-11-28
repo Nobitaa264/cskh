@@ -20,14 +20,11 @@ composer install
 
 ### Bước 2: Khởi tạo Database (`autocar_db`)
 1. Mở **XAMPP Control Panel** → **Start** cả **Apache** và **MySQL**.
-2. Nếu **cài mới hoàn toàn**, import file `database.sql` qua phpMyAdmin (`http://localhost/phpmyadmin`) hoặc chạy lệnh:
+2. Import file duy nhất `database.sql` qua phpMyAdmin (`http://localhost/phpmyadmin`) hoặc chạy lệnh:
    ```powershell
-   C:\xampp\mysql\bin\mysql.exe -u root < database.sql
+   Get-Content database.sql | C:\xampp\mysql\bin\mysql.exe -u root
    ```
-3. Nếu **đã có database `autocar_db` cũ**, chỉ cần chạy migration thêm cột phân quyền `role` (không làm mất dữ liệu cũ):
-   ```powershell
-   C:\xampp\mysql\bin\mysql.exe -u root autocar_db < migration_v2.sql
-   ```
+   *(File `database.sql` đã gộp đầy đủ 10 bảng, dữ liệu mẫu và tự động tương thích cả khi chạy lại trên DB cũ).*
 
 ### Bước 3: Kiểm tra cấu hình
 - `db_connect.php`: Mặc định kết nối `localhost`, user `root`, password `""`, database `autocar_db`.

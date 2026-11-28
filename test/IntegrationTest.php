@@ -348,4 +348,30 @@ final class IntegrationTest extends TestCase
 
         $this->assertNull($row, 'Dữ liệu phải được rollback hoàn toàn khi có lỗi');
     }
+
+    // ================================================================
+    // IT11: Kiểm tra khóa đăng nhập 15 phút sau 5 lần sai mật khẩu
+    // ================================================================
+    public function testLoginRateLimiterLocksAfterFiveFailedAttempts(): void
+    {
+        require_once __DIR__ . '/../login_rate_limiter.php';
+
+        $testKey = 'test_lock_user|127.0.0.1';
+        clearLoginAttempts($this->db(), $testKey);
+
+        for ($i = 1; $i <= 4; $i++) {
+            $msg = recordFailedLoginAttempt($this->db(), $testKey);
+            $this->assertStringContainsString('lần thử', $msg);
+            $this->assertNull(checkLoginLocked($this->db(), $testKey));
+        }
+
+        // Lần thứ 5 sai -> khóa 15 phút
+        $lockMsg = recordFailedLoginAttempt($this->db(), $testKey);
+        $this->assertStringContainsString('15 phút', $lockMsg);
+        $this->assertNotNull(checkLoginLocked($this->db(), $testKey));
+
+        // Dọn dẹp
+        clearLoginAttempts($this->db(), $testKey);
+        $this->assertNull(checkLoginLocked($this->db(), $testKey));
+    }
 }

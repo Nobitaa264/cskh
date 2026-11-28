@@ -164,4 +164,56 @@ final class CskhServiceTest extends TestCase
             self::assertFalse($this->service->isValidRequestStatus($status));
         }
     }
+
+    // Đăng ký tài khoản khách hàng
+    public function testRegistrationAcceptsValidData(): void
+    {
+        $r = $this->service->validateRegistrationInput(
+            'Nguyễn Văn B',
+            'khachhang_02',
+            'khach02@gmail.com',
+            '0905123456',
+            '123456',
+            '123456'
+        );
+        self::assertTrue($r['valid']);
+    }
+
+    public function testRegistrationRejectsInvalidInputs(): void
+    {
+        // Thiếu trường bắt buộc
+        self::assertFalse($this->service->validateRegistrationInput('', 'user01', 'a@b.com', '', '123456', '123456')['valid']);
+        // Username chứa ký tự đặc biệt hoặc quá ngắn
+        self::assertFalse($this->service->validateRegistrationInput('Tên', 'ab', 'a@b.com', '', '123456', '123456')['valid']);
+        self::assertFalse($this->service->validateRegistrationInput('Tên', 'user@123', 'a@b.com', '', '123456', '123456')['valid']);
+        // Email không hợp lệ
+        self::assertFalse($this->service->validateRegistrationInput('Tên', 'user01', 'email-sai', '', '123456', '123456')['valid']);
+        // SĐT sai định dạng
+        self::assertFalse($this->service->validateRegistrationInput('Tên', 'user01', 'a@b.com', '12345', '123456', '123456')['valid']);
+        // Mật khẩu < 6 ký tự
+        self::assertFalse($this->service->validateRegistrationInput('Tên', 'user01', 'a@b.com', '', '12345', '12345')['valid']);
+        // Xác nhận mật khẩu không khớp
+        self::assertFalse($this->service->validateRegistrationInput('Tên', 'user01', 'a@b.com', '', '123456', '654321')['valid']);
+    }
+
+    // Khóa đăng nhập 15 phút khi sai quá 5 lần
+    public function testLoginLockStateWhenWithinLockWindow(): void
+    {
+        $now = 1700000000;
+        $lockedUntil = date('Y-m-d H:i:s', $now + (15 * 60));
+        $state = $this->service->evaluateLoginLockState(5, $lockedUntil, $now);
+
+        self::assertTrue($state['locked']);
+        self::assertSame(15, $state['remaining_minutes']);
+        self::assertStringContainsString('15 phút', $state['message']);
+    }
+
+    public function testLoginLockStateWhenLockExpiredOrNotLocked(): void
+    {
+        $now = 1700000000;
+        $expired = date('Y-m-d H:i:s', $now - 60);
+
+        self::assertFalse($this->service->evaluateLoginLockState(5, $expired, $now)['locked']);
+        self::assertFalse($this->service->evaluateLoginLockState(3, null, $now)['locked']);
+    }
 }

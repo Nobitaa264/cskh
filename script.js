@@ -1,5 +1,6 @@
-// CSRF Token toàn cục (được cấp từ user_auth.php?action=check_session)
+// CSRF Token & trạng thái đăng nhập toàn cục
 let csrfToken = "";
+let isUserLoggedIn = false;
 
 function escHtml(str) {
   if (str === null || str === undefined) return "";
@@ -70,6 +71,12 @@ document
   .getElementById("frmContact")
   .addEventListener("submit", function (event) {
     event.preventDefault();
+    if (!isUserLoggedIn) {
+      alert("Vui lòng đăng ký hoặc đăng nhập tài khoản trước khi gửi yêu cầu hỗ trợ!");
+      openUserLoginModal("register");
+      return;
+    }
+
     let formData = new FormData(this);
     let submitBtn = this.querySelector(".btn-submit");
     let originalBtnText = submitBtn.innerText;
@@ -92,6 +99,9 @@ document
             );
             document.getElementById("frmContact").reset();
             document.getElementById("searchCode").value = data.request_code;
+          } else if (data.status === "unauthorized") {
+            alert(data.message);
+            openUserLoginModal("register");
           } else {
             alert("Lỗi: " + data.message);
           }
@@ -121,7 +131,9 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
       }
 
-      fetch("get_request_detail.php?code=" + encodeURIComponent(code))
+      fetch("get_request_detail.php?code=" + encodeURIComponent(code), {
+        credentials: "same-origin",
+      })
         .then((res) => res.json())
         .then((data) => {
           resultBox.style.display = "block";
@@ -181,7 +193,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
             resultBox.innerHTML = html;
           } else {
-            resultBox.innerHTML = `<p style="color:#ef4444; font-size:0.9rem; margin:0;"><i class="fas fa-exclamation-circle"></i> ${data.message || "Không tìm thấy thông tin!"}</p>`;
+            resultBox.innerHTML = `<p style="color:#ef4444; font-size:0.9rem; margin:0;"><i class="fas fa-exclamation-circle"></i> ${escHtml(data.message || "Không tìm thấy thông tin!")}</p>`;
           }
         })
         .catch(() => {
@@ -324,10 +336,24 @@ function checkNewMessages() {
 setInterval(checkNewMessages, 3000);
 
 // =========================================================
-// 5. ĐĂNG NHẬP & PHÂN QUYỀN TỰ ĐỘNG (KHÁCH HÀNG / ADMIN)
+// 5. ĐĂNG NHẬP, ĐĂNG KÝ & PHÂN QUYỀN TỰ ĐỘNG (KHÁCH HÀNG / ADMIN)
 // =========================================================
 
-function openUserLoginModal() {
+function switchAuthTab(tab) {
+  const loginBox = document.getElementById("loginBox");
+  const registerBox = document.getElementById("registerBox");
+  if (!loginBox || !registerBox) return;
+  if (tab === "register") {
+    loginBox.style.display = "none";
+    registerBox.style.display = "block";
+  } else {
+    loginBox.style.display = "block";
+    registerBox.style.display = "none";
+  }
+}
+
+function openUserLoginModal(tab = "login") {
+  switchAuthTab(tab);
   const modal = document.getElementById("userLoginModal");
   if (modal) modal.style.display = "flex";
 }
@@ -339,10 +365,12 @@ function closeUserLoginModal() {
 
 function updateUserUI(user, role) {
   const topActions = document.getElementById("topAuthActions");
+  const authNotice = document.getElementById("contactAuthNotice");
+  if (authNotice) authNotice.style.display = "none";
+  isUserLoggedIn = true;
   if (!topActions || !user) return;
 
   if (role === "admin") {
-    // Chỉ hiển thị nút vào Dashboard khi chính tài khoản Admin đang đăng nhập
     topActions.innerHTML = `
       <span style="color: #f8fafc; font-size: 0.9rem;">
         <i class="fas fa-user-shield" style="color: #a29bfe;"></i> <strong>${escHtml(user.full_name)}</strong>
@@ -355,7 +383,6 @@ function updateUserUI(user, role) {
       </button>
     `;
   } else {
-    // Giao diện dành riêng cho Khách hàng
     topActions.innerHTML = `
       <span style="color: #f8fafc; font-size: 0.9rem;">
         <i class="fas fa-user-check" style="color: #10b981;"></i> Xin chào, <strong>${escHtml(user.full_name)}</strong>
@@ -402,10 +429,8 @@ document.addEventListener("DOMContentLoaded", function () {
         .then((data) => {
           if (data.status === "success") {
             if (data.role === "admin" && data.redirect) {
-              // Tài khoản Admin -> Chuyển thẳng sang trang Quản trị CSKH
               window.location.href = data.redirect;
             } else {
-              // Tài khoản Khách hàng -> Ở lại trang chính và cập nhật giao diện
               closeUserLoginModal();
               updateUserUI(data.user, "customer");
               alert(data.message);
@@ -415,6 +440,44 @@ document.addEventListener("DOMContentLoaded", function () {
           }
         })
         .catch(() => alert("Lỗi kết nối máy chủ!"));
+    });
+  }
+
+  const frmUserRegister = document.getElementById("frmUserRegister");
+  if (frmUserRegister) {
+    frmUserRegister.addEventListener("submit", function (e) {
+      e.preventDefault();
+      const formData = new FormData(this);
+      formData.append("action", "register");
+      const submitBtn = this.querySelector(".btn-submit");
+      const oldText = submitBtn.innerText;
+      submitBtn.innerText = "Đang xử lý...";
+      submitBtn.disabled = true;
+
+      ensureCsrfToken().then((token) => {
+        fetch("user_auth.php", {
+          method: "POST",
+          headers: { "X-CSRF-Token": token },
+          body: formData,
+          credentials: "same-origin",
+        })
+          .then((res) => res.json())
+          .then((data) => {
+            if (data.status === "success") {
+              this.reset();
+              closeUserLoginModal();
+              updateUserUI(data.user, "customer");
+              alert(data.message);
+            } else {
+              alert(data.message);
+            }
+          })
+          .catch(() => alert("Lỗi kết nối máy chủ!"))
+          .finally(() => {
+            submitBtn.innerText = oldText;
+            submitBtn.disabled = false;
+          });
+      });
     });
   }
 });

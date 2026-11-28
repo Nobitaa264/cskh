@@ -1,6 +1,6 @@
 ﻿-- ==========================================================
 -- HỆ THỐNG WEBSITE KINH DOANH Ô TÔ & CSKH - AUTOCARE
--- Database: autocar_db (Đầy đủ 9 bảng)
+-- Database: autocar_db (Đầy đủ 10 bảng, hỗ trợ cả cài mới & nâng cấp)
 -- Engine: InnoDB | Charset: utf8mb4_unicode_ci
 -- ==========================================================
 
@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS `admin_users` (
   `role` ENUM('admin', 'staff') NOT NULL DEFAULT 'staff',
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Đảm bảo tương thích nếu bảng admin_users đã tồn tại từ phiên bản cũ
+ALTER TABLE `admin_users`
+  ADD COLUMN IF NOT EXISTS `role` ENUM('admin', 'staff') NOT NULL DEFAULT 'staff'
+  AFTER `full_name`;
 
 -- ----------------------------------------------------------
 -- 2. Bảng tài khoản khách hàng đăng nhập website (users)
@@ -189,6 +194,17 @@ CREATE TABLE IF NOT EXISTS `chat_messages` (
     ON UPDATE CASCADE ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ----------------------------------------------------------
+-- 10. Bảng theo dõi số lần đăng nhập sai (login_attempts)
+-- ----------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `login_attempts` (
+  `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `login_key` VARCHAR(150) NOT NULL UNIQUE,
+  `failed_count` INT NOT NULL DEFAULT 0,
+  `locked_until` DATETIME NULL,
+  `last_attempt_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ==========================================================
@@ -196,31 +212,33 @@ SET FOREIGN_KEY_CHECKS = 1;
 -- ==========================================================
 
 -- 1. Tài khoản Quản trị viên & Nhân viên CSKH (Mật khẩu: 123456)
-INSERT INTO `admin_users` (`id`, `username`, `password`, `full_name`, `role`) VALUES
+INSERT IGNORE INTO `admin_users` (`id`, `username`, `password`, `full_name`, `role`) VALUES
 (1, 'admin', '$2y$10$nERi10N5nlvhWde1qs0Yruo2Pdkamtx3y9b5YAdtd9QZUsYueGKui', 'Quản trị viên Hệ thống', 'admin'),
 (2, 'cskh_01', '$2y$10$nERi10N5nlvhWde1qs0Yruo2Pdkamtx3y9b5YAdtd9QZUsYueGKui', 'Nhân viên Tư vấn 01', 'staff');
 
+UPDATE `admin_users` SET `role` = 'admin' WHERE `username` = 'admin';
+
 -- 2. Tài khoản Khách hàng mẫu (Mật khẩu: 123456)
-INSERT INTO `users` (`id`, `username`, `password`, `full_name`, `email`, `phone`, `address`) VALUES
-(1, 'khachhang01', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Trần Văn Nam', 'nam.tran@example.com', '0905123456', 'Quận Hải Châu, Đà Nẵng');
+INSERT IGNORE INTO `users` (`id`, `username`, `password`, `full_name`, `email`, `phone`, `address`) VALUES
+(1, 'khachhang01', '$2y$10$nERi10N5nlvhWde1qs0Yruo2Pdkamtx3y9b5YAdtd9QZUsYueGKui', 'Trần Văn Nam', 'nam.tran@example.com', '0905123456', 'Quận Hải Châu, Đà Nẵng');
 
 -- 3. Dữ liệu danh sách xe mẫu hiển thị trên trang chủ
-INSERT INTO `xe` (`id`, `ten_xe`, `hang_xe`, `dong_xe`, `nam_san_xuat`, `gia_ban`, `so_km`, `nhien_lieu`, `hop_so`, `mau_sac`, `xuat_xu`, `mo_ta`, `hinh_anh`, `trang_thai`) VALUES
+INSERT IGNORE INTO `xe` (`id`, `ten_xe`, `hang_xe`, `dong_xe`, `nam_san_xuat`, `gia_ban`, `so_km`, `nhien_lieu`, `hop_so`, `mau_sac`, `xuat_xu`, `mo_ta`, `hinh_anh`, `trang_thai`) VALUES
 (1, 'Mazda CX-5 2.0L Premium 2026', 'Mazda', 'SUV', 2026, 829000000.00, 0, 'Xăng', 'Số tự động', 'Đỏ Pha Lê', 'Lắp ráp trong nước', 'Thiết kế KODO thế hệ mới, trang bị gói an toàn chủ động i-Activsense và màn hình giải trí trung tâm 8 inch.', 'mazda-cx5-2026.jpg', 'con_hang'),
 (2, 'Toyota Camry 2.5Q 2026', 'Toyota', 'Sedan', 2026, 1349000000.00, 0, 'Xăng', 'Số tự động', 'Đen', 'Nhập khẩu', 'Sedan hạng D sang trọng, động cơ Dynamic Force 2.5L kết hợp hộp số tự động 8 cấp êm ái.', 'toyota-camry-2026.jpg', 'con_hang'),
 (3, 'Hyundai Santa Fe Calligraphy 2026', 'Hyundai', 'SUV', 2026, 1295000000.00, 0, 'Xăng', 'Số tự động', 'Trắng', 'Lắp ráp trong nước', 'SUV 7 chỗ thế hệ mới với thiết kế vuông vức mạnh mẽ, nội thất da Nappa cao cấp.', 'hyundai-santafe-2026.jpg', 'con_hang');
 
 -- 4. Bộ câu hỏi FAQ cho Chatbot
-INSERT INTO `chat_faq` (`faq_id`, `question`, `answer`, `keywords`, `is_active`) VALUES
+INSERT IGNORE INTO `chat_faq` (`faq_id`, `question`, `answer`, `keywords`, `is_active`) VALUES
 (1, 'Báo giá xe và chi phí lăn bánh', 'Chào bạn! Để nhận bảng báo giá chi tiết kèm ưu đãi lăn bánh từng dòng xe, bạn vui lòng để lại tên dòng xe quan tâm hoặc gửi yêu cầu tại mục Liên hệ. Tư vấn viên sẽ phản hồi ngay trong 5 phút!', 'báo giá, bao gia, giá xe, gia xe, lăn bánh, lan banh', 1),
 (2, 'Chính sách bảo dưỡng và bảo hành', 'AutoCare áp dụng chính sách bảo hành chính hãng 3 năm hoặc 100.000 km tùy điều kiện nào đến trước. Miễn phí công kiểm tra định kỳ 1.000 km và 5.000 km đầu tiên tại tất cả xưởng dịch vụ của AutoCare.', 'bảo dưỡng, bao duong, bảo hành, bao hanh, sửa chữa, sua chua', 1),
 (3, 'Hỗ trợ mua xe trả góp qua ngân hàng', 'AutoCare liên kết với nhiều ngân hàng lớn, hỗ trợ vay trả góp lên đến 80% giá trị xe với lãi suất ưu đãi chỉ từ 0.65%/tháng, thời hạn vay tối đa 8 năm và duyệt hồ sơ nhanh trong 24h.', 'trả góp, tra gop, ngân hàng, ngan hang, vay vốn, lãi suất', 1),
 (4, 'Đăng ký lái thử xe miễn phí', 'Bạn hoàn toàn có thể đăng ký lái thử miễn phí tại showroom hoặc yêu cầu mang xe tận nhà. Hãy nhập số điện thoại và dòng xe bạn muốn trải nghiệm để nhân viên đặt lịch nhé!', 'lái thử, lai thu, trải nghiệm, đặt lịch', 1);
 
 -- 5. Dữ liệu yêu cầu mẫu & phản hồi mẫu cho phân hệ CSKH
-INSERT INTO `contact_requests` (`request_id`, `request_code`, `customer_name`, `phone`, `email`, `vehicle_interest`, `content`, `status`, `processed_by`) VALUES
+INSERT IGNORE INTO `contact_requests` (`request_id`, `request_code`, `customer_name`, `phone`, `email`, `vehicle_interest`, `content`, `status`, `processed_by`) VALUES
 (1, 'REQ2026001', 'Trần Văn Nam', '0905123456', 'nam.tran@example.com', 'Mazda CX-5 2.0L Premium 2026', 'Tư vấn giúp mình giá lăn bánh bản Premium tại Đà Nẵng và chương trình khuyến mãi tháng này.', 'Đang xử lý', 1);
 
-INSERT INTO `request_replies` (`reply_id`, `request_id`, `admin_id`, `reply_content`) VALUES
+INSERT IGNORE INTO `request_replies` (`reply_id`, `request_id`, `admin_id`, `reply_content`) VALUES
 (1, 1, 1, 'Chào anh Nam, AutoCare đã tiếp nhận yêu cầu tư vấn mẫu Mazda CX-5 Premium. Giá niêm yết hiện tại là 829 triệu, đang được ưu đãi 50% lệ phí trước bạ.'),
 (2, 1, 1, 'Em đã gửi bảng tính chi tiết chi phí lăn bánh tại Đà Nẵng qua email của anh. Anh kiểm tra giúp em nhé!');

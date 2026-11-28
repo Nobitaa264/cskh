@@ -86,4 +86,71 @@ class CskhService
         $allowed = ['Chưa xử lý', 'Đang xử lý', 'Đã xử lý'];
         return in_array($status, $allowed, true);
     }
+
+    /**
+     * 5. Kiểm tra tính hợp lệ dữ liệu đăng ký tài khoản khách hàng
+     */
+    public function validateRegistrationInput(
+        string $fullName,
+        string $username,
+        string $email,
+        string $phone,
+        string $password,
+        string $confirmPassword
+    ): array {
+        $fullName = trim($fullName);
+        $username = trim($username);
+        $email    = trim($email);
+        $phone    = trim($phone);
+
+        if ($fullName === '' || $username === '' || $email === '' || $password === '') {
+            return ['valid' => false, 'message' => 'Vui lòng nhập đầy đủ Họ tên, Tên đăng nhập, Email và Mật khẩu.'];
+        }
+
+        if (!preg_match('/^[a-zA-Z0-9_]{3,50}$/', $username)) {
+            return ['valid' => false, 'message' => 'Tên đăng nhập dài 3–50 ký tự, chỉ gồm chữ cái, số và dấu gạch dưới (_).'];
+        }
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return ['valid' => false, 'message' => 'Địa chỉ Email không hợp lệ.'];
+        }
+
+        if ($phone !== '' && !preg_match('/^0[0-9]{9}$/', $phone)) {
+            return ['valid' => false, 'message' => 'Số điện thoại không đúng định dạng (10 chữ số, bắt đầu bằng 0).'];
+        }
+
+        if (strlen($password) < 6) {
+            return ['valid' => false, 'message' => 'Mật khẩu phải có ít nhất 6 ký tự.'];
+        }
+
+        if ($password !== $confirmPassword) {
+            return ['valid' => false, 'message' => 'Mật khẩu xác nhận không khớp.'];
+        }
+
+        return ['valid' => true, 'message' => 'Hợp lệ'];
+    }
+
+    /**
+     * 6. Đánh giá trạng thái khóa đăng nhập (quá 5 lần sai khóa 15 phút)
+     */
+    public function evaluateLoginLockState(int $failedCount, ?string $lockedUntil, int $nowTimestamp): array
+    {
+        if ($lockedUntil !== null && $lockedUntil !== '') {
+            $lockTs = strtotime($lockedUntil);
+            if ($lockTs !== false && $lockTs > $nowTimestamp) {
+                $remainingMinutes = (int)ceil(($lockTs - $nowTimestamp) / 60);
+                return [
+                    'locked'            => true,
+                    'remaining_minutes' => $remainingMinutes,
+                    'message'           => "Bạn đã nhập sai mật khẩu quá 5 lần. Vui lòng đợi {$remainingMinutes} phút rồi thử lại!"
+                ];
+            }
+        }
+
+        return [
+            'locked'            => false,
+            'remaining_minutes' => 0,
+            'message'           => ''
+        ];
+    }
 }

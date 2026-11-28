@@ -12,6 +12,16 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 requireCsrfToken();
 
+// Yêu cầu khách hàng (hoặc nhân viên) phải đăng nhập trước khi gửi yêu cầu hỗ trợ
+if (!isset($_SESSION['user_id']) && !isset($_SESSION['admin_id'])) {
+    http_response_code(401);
+    echo json_encode([
+        'status'  => 'unauthorized',
+        'message' => 'Vui lòng đăng ký hoặc đăng nhập tài khoản trước khi gửi yêu cầu hỗ trợ!'
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $customer_name    = trim($_POST['fullname'] ?? '');
 $phone            = trim($_POST['phone'] ?? '');
 $email            = trim($_POST['email'] ?? '');
