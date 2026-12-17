@@ -51,35 +51,21 @@ php -r "$c = new mysqli('localhost','root','','autocar_db'); $h = password_hash(
 
 ---
 
-## 3. Hướng dẫn chạy kiểm thử (PHPUnit)
+## 3. Hướng dẫn chạy Unit Test (PHPUnit)
 
-Đảm bảo dịch vụ **MySQL** trong XAMPP đang chạy và đã import `database.sql`.
+Bộ kiểm thử đơn vị nằm tại `test/CskhServiceTest.php` (**25 Test Cases**), kiểm thử độc lập các hàm nghiệp vụ trong `CskhService.php` (không cần kết nối MySQL).
 
-### Chạy toàn bộ 45 Test Cases (Unit + Integration + Security)
 ```powershell
 composer test
 ```
-Hoặc:
+Hoặc chạy trực tiếp:
 ```powershell
-.\vendor\bin\phpunit.bat --no-coverage --testdox
-```
-
-### Chạy riêng từng nhóm test
-```powershell
-# Unit Test (25 tests - không cần MySQL)
 .\vendor\bin\phpunit.bat test\CskhServiceTest.php --testdox
-
-# Integration Test (12 tests - cần MySQL autocar_db)
-.\vendor\bin\phpunit.bat test\IntegrationTest.php --testdox
-
-# Security Test (8 tests)
-.\vendor\bin\phpunit.bat test\SecurityTest.php --testdox
 ```
 
 ---
 
 ## 4. Khắc phục các lỗi thường gặp
-- **`IntegrationTest` bị `SKIPPED`:** Dịch vụ MySQL trong XAMPP chưa được bật → Start MySQL trong XAMPP Control Panel.
 - **Lỗi `403 Forbidden` khi gửi form/Fetch POST:** Phiên làm việc hết hạn hoặc thiếu CSRF token → tải lại trang (F5) để nhận token mới.
 - **Lỗi `429 Too Many Requests` khi đăng nhập:** Đã nhập sai mật khẩu quá 5 lần → đợi hết 15 phút (hoặc xóa bản ghi thử nghiệm trong bảng `login_attempts` khi test nội bộ).
 - **Lỗi thiếu `mbstring`:** Mở `C:\xampp\php\php.ini`, bỏ dấu `;` ở dòng `extension=mbstring` rồi khởi động lại Apache.
