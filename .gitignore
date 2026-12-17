@@ -1,4 +1,3 @@
-@'
 .env
 .env.*
 !.env.example
@@ -14,8 +13,10 @@ Thumbs.db
 /phpunit-cache/
 /.phpunit.cache/
 
+config.php
+db_connect.php
 reset_password.php
 reset_admin_password.php
-'@ | Set-Content -Encoding UTF8 .gitignore
-# File c?u hình b?o m?t
-config.php
+*.zip
+*.docx
+~$*

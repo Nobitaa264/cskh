@@ -200,12 +200,20 @@ $csrfToken = getCsrfToken();
             </div>
           </div>
 
-          <!-- LỊCH SỬ PHẢN HỒI (ĐÂY LÀ PHẦN MỚI) -->
-          <div class="card">
+          <!-- LỊCH SỬ PHẢN HỒI -->
+          <div class="card" style="margin-bottom:16px">
             <h3 style="color:#a29bfe;margin-bottom:4px"><i class="fas fa-history"></i> Lịch sử phản hồi</h3>
             <p style="font-size:0.8rem;color:#64748b;margin-bottom:12px">Toàn bộ phản hồi theo thứ tự thời gian</p>
             <div id="repliesTimeline" class="reply-timeline">
               <p style="color:#64748b;font-style:italic">Chưa có phản hồi nào.</p>
+            </div>
+          </div>
+
+          <!-- LỊCH SỬ THAY ĐỔI TRẠNG THÁI -->
+          <div class="card">
+            <h3 style="color:#a29bfe;margin-bottom:4px"><i class="fas fa-exchange-alt"></i> Lịch sử trạng thái</h3>
+            <div id="statusHistoryBox" style="margin-top:10px;font-size:0.84rem;color:#cbd5e1">
+              <p style="color:#64748b;font-style:italic">Chưa có lịch sử.</p>
             </div>
           </div>
         </div>
@@ -241,12 +249,13 @@ $csrfToken = getCsrfToken();
       <table class="admin-table-wide" id="chatTable">
         <thead>
           <tr>
-            <th style="width:200px">Mã phiên Chat</th>
-            <th style="width:140px">Khách hàng</th>
-            <th style="width:140px">Thời gian tạo</th>
+            <th style="width:180px">Mã phiên Chat</th>
+            <th style="width:130px">Khách hàng</th>
+            <th style="width:130px">Phụ trách</th>
+            <th style="width:130px">Thời gian tạo</th>
             <th>Tin nhắn gần nhất</th>
             <th style="width:120px">Trạng thái</th>
-            <th style="width:140px;text-align:center">Thao tác</th>
+            <th style="width:150px;text-align:center">Thao tác</th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -421,9 +430,28 @@ function viewDetail(code) {
       // Trạng thái hiện tại
       document.getElementById('reqStatus').value = req.status;
 
-      // Render lịch sử phản hồi
+      // Render lịch sử phản hồi & lịch sử trạng thái
       renderRepliesTimeline(req.replies_list || []);
-    });
+      renderStatusHistory(req.status_history || []);
+    })
+    .catch(() => alert('Lỗi kết nối khi tải chi tiết yêu cầu!'));
+}
+
+function renderStatusHistory(history) {
+  const box = document.getElementById('statusHistoryBox');
+  if (!box) return;
+  if (!history || history.length === 0) {
+    box.innerHTML = '<p style="color:#64748b;font-style:italic">Chưa có lịch sử.</p>';
+    return;
+  }
+  box.innerHTML = history.map(h => `
+    <div style="padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.06)">
+      <span style="color:#94a3b8">${escHtml(h.changed_at)}</span> ·
+      <strong>${escHtml(h.changed_by_name)}</strong>:
+      ${h.old_status ? `<span>${escHtml(h.old_status)}</span> → ` : ''}
+      <strong style="color:#a29bfe">${escHtml(h.new_status)}</strong>
+    </div>
+  `).join('');
 }
 
 function renderRepliesTimeline(replies) {
@@ -484,6 +512,8 @@ document.getElementById('frmAdminReply').addEventListener('submit', function(e) 
 // =============================================
 let currentConvId = null;
 let chatRefreshTimer = null;
+const chatCache = {};
+const isMainAdmin = <?= json_encode($adminRole === 'admin') ?>;
 
 function loadChatWaitingList() {
   fetch('admin_chat_api.php?action=get_waiting_chats', { credentials:'same-origin' })
@@ -493,28 +523,59 @@ function loadChatWaitingList() {
       if (!tbody) return;
       tbody.innerHTML = '';
       if (!res.data || res.data.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#64748b">Không có phiên chat nào đang chờ</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#64748b">Không có phiên chat nào</td></tr>';
         return;
       }
       res.data.forEach(c => {
+        chatCache[c.conversation_id] = c;
         const badge = c.status === 'waiting'
           ? '<span class="badge badge-pending">🔴 Đang chờ</span>'
-          : '<span class="badge badge-processing">🟡 Đã tiếp nhận</span>';
+          : c.status === 'assigned'
+            ? '<span class="badge badge-processing">🟡 Đã tiếp nhận</span>'
+            : '<span class="badge badge-resolved">⚫ Đã đóng</span>';
+
+        let actionHtml = `<button class="btn-sm btn-primary" onclick="openChatPanelById(${Number(c.conversation_id)})"><i class="fas fa-reply"></i> Xem / Trả lời</button>`;
+        if (c.status === 'closed' && isMainAdmin) {
+          actionHtml = `<button class="btn-sm" style="background:#334155;color:#fff" onclick="reopenChat(${Number(c.conversation_id)})"><i class="fas fa-redo"></i> Mở lại</button>`;
+        }
+
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td><strong style="font-size:0.78rem">${escHtml(c.session_code)}</strong></td>
           <td>${escHtml(c.customer_name || '—')}</td>
+          <td style="font-size:0.84rem;color:#cbd5e1">${escHtml(c.assigned_admin_name || 'Chưa nhận')}</td>
           <td>${escHtml(c.created_at)}</td>
           <td style="font-size:0.85rem">${escHtml(c.last_msg || '—')}</td>
           <td>${badge}</td>
-          <td style="text-align:center">
-            <button class="btn-sm btn-primary" onclick="openChatPanel(${c.conversation_id}, '${escHtml(c.session_code)}')">
-              <i class="fas fa-reply"></i> Trả lời
-            </button>
-          </td>`;
+          <td style="text-align:center">${actionHtml}</td>`;
         tbody.appendChild(tr);
       });
-    });
+    })
+    .catch(() => {});
+}
+
+function openChatPanelById(convId) {
+  const c = chatCache[convId];
+  openChatPanel(convId, c ? c.session_code : String(convId));
+}
+
+function reopenChat(convId) {
+  const fd = new FormData();
+  fd.append('action', 'reopen_chat');
+  fd.append('conversation_id', convId);
+
+  fetch('admin_chat_api.php', {
+    method:'POST',
+    headers:{ 'X-CSRF-Token': getAdminCsrf() },
+    body:fd,
+    credentials:'same-origin'
+  })
+    .then(r => r.json())
+    .then(data => {
+      if (data.status === 'success') loadChatWaitingList();
+      else alert(data.message || 'Không thể mở lại phiên chat!');
+    })
+    .catch(() => alert('Lỗi kết nối máy chủ!'));
 }
 
 function openChatPanel(convId, sessionCode) {
@@ -618,6 +679,8 @@ function endChat() {
 // =============================================
 // TAB 3: QUẢN LÝ FAQ
 // =============================================
+const faqCache = {};
+
 function loadFaq() {
   fetch('admin_faq.php?action=list', { credentials:'same-origin' })
     .then(r => r.json())
@@ -630,29 +693,38 @@ function loadFaq() {
         return;
       }
       res.data.forEach(f => {
+        const id = Number(f.faq_id);
+        faqCache[id] = f;
         const rowClass = f.is_active == 1 ? 'faq-row-active' : 'faq-row-inactive';
         const toggleLabel = f.is_active == 1 ? '🟢 Đang bật' : '🔴 Đã tắt';
         const tr = document.createElement('tr');
         tr.className = rowClass;
         tr.innerHTML = `
-          <td>${f.faq_id}</td>
+          <td>${id}</td>
           <td style="font-size:0.88rem">${escHtml(f.question)}</td>
           <td style="font-size:0.78rem;color:#94a3b8">${escHtml(f.keywords)}</td>
           <td style="text-align:center">
             <button class="btn-sm" style="background:rgba(255,255,255,0.08);color:#e2e8f0"
-                    onclick="toggleFaq(${f.faq_id})">${toggleLabel}</button>
+                    onclick="toggleFaq(${id})">${toggleLabel}</button>
           </td>
           <td style="text-align:center;display:flex;gap:6px;justify-content:center">
-            <button class="btn-sm btn-primary" onclick="openFaqModal(${f.faq_id},'${escHtml(f.question).replace(/'/g,"\\'")}','${escHtml(f.answer).replace(/'/g,"\\'")}','${escHtml(f.keywords).replace(/'/g,"\\'")}')">
+            <button class="btn-sm btn-primary" onclick="openFaqModalById(${id})">
               <i class="fas fa-edit"></i>
             </button>
-            <button class="btn-sm" style="background:#ef4444;color:#fff" onclick="deleteFaq(${f.faq_id})">
+            <button class="btn-sm" style="background:#ef4444;color:#fff" onclick="deleteFaq(${id})">
               <i class="fas fa-trash"></i>
             </button>
           </td>`;
         tbody.appendChild(tr);
       });
-    });
+    })
+    .catch(() => alert('Lỗi tải danh sách FAQ!'));
+}
+
+function openFaqModalById(id) {
+  const f = faqCache[id];
+  if (!f) return;
+  openFaqModal(Number(f.faq_id), f.question || '', f.answer || '', f.keywords || '');
 }
 
 function openFaqModal(id=0, q='', a='', kw='') {

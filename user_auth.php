@@ -3,9 +3,8 @@ ob_start();
 require_once 'session_config.php';
 require_once 'db_connect.php';
 require_once 'login_rate_limiter.php';
+require_once 'CskhService.php';
 ob_clean();
-
-header('Content-Type: application/json; charset=utf-8');
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 
@@ -13,7 +12,7 @@ $action = $_GET['action'] ?? $_POST['action'] ?? '';
 if ($action === 'check_session') {
     $csrfToken = getCsrfToken();
     if (isset($_SESSION['admin_id'])) {
-        echo json_encode([
+        jsonResponse([
             'status'     => 'logged_in',
             'role'       => 'admin',
             'csrf_token' => $csrfToken,
@@ -22,9 +21,9 @@ if ($action === 'check_session') {
                 'full_name'  => $_SESSION['admin_name'] ?? 'Quản trị viên',
                 'admin_role' => $_SESSION['admin_role'] ?? 'staff'
             ]
-        ], JSON_UNESCAPED_UNICODE);
+        ]);
     } elseif (isset($_SESSION['user_id'])) {
-        echo json_encode([
+        jsonResponse([
             'status'     => 'logged_in',
             'role'       => 'customer',
             'csrf_token' => $csrfToken,
@@ -34,15 +33,20 @@ if ($action === 'check_session') {
                 'email'     => $_SESSION['user_email'] ?? '',
                 'phone'     => $_SESSION['user_phone'] ?? ''
             ]
-        ], JSON_UNESCAPED_UNICODE);
+        ]);
     } else {
-        echo json_encode([
+        jsonResponse([
             'status'     => 'guest',
             'csrf_token' => $csrfToken
         ]);
     }
-    exit;
 }
+
+// Các hành động còn lại đều thay đổi trạng thái -> bắt buộc POST + CSRF Token
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    jsonResponse(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], 405);
+}
+requireCsrfToken();
 
 // 2. Đăng nhập (phân quyền Admin vs Khách hàng)
 if ($action === 'login') {
@@ -50,105 +54,92 @@ if ($action === 'login') {
     $password = trim($_POST['password'] ?? '');
 
     if (empty($loginId) || empty($password)) {
-        echo json_encode(['status' => 'error', 'message' => 'Vui lòng nhập đầy đủ tài khoản và mật khẩu!'], JSON_UNESCAPED_UNICODE);
-        exit;
+        jsonResponse(['status' => 'error', 'message' => 'Vui lòng nhập đầy đủ tài khoản và mật khẩu!'], 422);
     }
 
     $loginKey = buildLoginKey($loginId);
     if ($lockMsg = checkLoginLocked($conn, $loginKey)) {
-        http_response_code(429);
-        echo json_encode(['status' => 'error', 'message' => $lockMsg], JSON_UNESCAPED_UNICODE);
-        exit;
+        jsonResponse(['status' => 'error', 'message' => $lockMsg], 429);
     }
 
-    // Bước A: Kiểm tra tài khoản Admin (admin_users)
+    // Bước A: Kiểm tra tài khoản Quản trị / Nhân viên (admin_users)
     $adminStmt = $conn->prepare("SELECT id, username, password, full_name, role FROM admin_users WHERE username = ?");
-    if ($adminStmt) {
-        $adminStmt->bind_param("s", $loginId);
-        $adminStmt->execute();
-        $adminRes = $adminStmt->get_result();
+    $adminStmt->bind_param("s", $loginId);
+    $adminStmt->execute();
+    $admin = $adminStmt->get_result()->fetch_assoc();
+    $adminStmt->close();
 
-        if ($admin = $adminRes->fetch_assoc()) {
-            // Chỉ dùng password_verify() – không so sánh plaintext
-            if (password_verify($password, $admin['password'])) {
-                clearLoginAttempts($conn, $loginKey);
-                session_regenerate_id(true);
-                unset($_SESSION['user_id'], $_SESSION['user_fullname'], $_SESSION['user_email'], $_SESSION['user_phone']);
+    if ($admin && password_verify($password, $admin['password'])) {
+        clearLoginAttempts($conn, $loginKey);
+        session_regenerate_id(true);
+        unset($_SESSION['user_id'], $_SESSION['user_fullname'], $_SESSION['user_email'], $_SESSION['user_phone']);
 
-                $_SESSION['admin_logged_in'] = true;
-                $_SESSION['admin_id']        = $admin['id'];
-                $_SESSION['admin_username']  = $admin['username'];
-                $_SESSION['admin_name']      = $admin['full_name'];
-                $_SESSION['admin_role']      = $admin['role'];
-                getCsrfToken();
-                session_write_close();
+        $_SESSION['admin_logged_in'] = true;
+        $_SESSION['admin_id']        = (int)$admin['id'];
+        $_SESSION['admin_username']  = $admin['username'];
+        $_SESSION['admin_name']      = $admin['full_name'];
+        $_SESSION['admin_role']      = $admin['role'];
+        $_SESSION['last_activity']   = time();
+        getCsrfToken();
+        session_write_close();
 
-                echo json_encode([
-                    'status'   => 'success',
-                    'role'     => 'admin',
-                    'redirect' => 'admin_dashboard.php',
-                    'message'  => 'Đăng nhập thành công!'
-                ], JSON_UNESCAPED_UNICODE);
-                exit;
-            }
-        }
-        $adminStmt->close();
+        jsonResponse([
+            'status'   => 'success',
+            'role'     => 'admin',
+            'redirect' => 'admin_dashboard.php',
+            'message'  => 'Đăng nhập thành công!'
+        ]);
     }
 
     // Bước B: Kiểm tra tài khoản Khách hàng (users)
-    $checkTable = $conn->query("SHOW TABLES LIKE 'users'");
-    if ($checkTable && $checkTable->num_rows > 0) {
-        $userStmt = $conn->prepare("SELECT id, username, password, full_name, email, phone FROM users WHERE (username = ? OR email = ?) AND status = 1");
-        if ($userStmt) {
-            $userStmt->bind_param("ss", $loginId, $loginId);
-            $userStmt->execute();
-            $userRes = $userStmt->get_result();
+    $userStmt = $conn->prepare("SELECT id, username, password, full_name, email, phone, status FROM users WHERE username = ? OR email = ?");
+    $userStmt->bind_param("ss", $loginId, $loginId);
+    $userStmt->execute();
+    $user = $userStmt->get_result()->fetch_assoc();
+    $userStmt->close();
 
-            if ($user = $userRes->fetch_assoc()) {
-                if (password_verify($password, $user['password'])) {
-                    clearLoginAttempts($conn, $loginKey);
-                    session_regenerate_id(true);
-                    unset($_SESSION['admin_logged_in'], $_SESSION['admin_id'], $_SESSION['admin_username'], $_SESSION['admin_name'], $_SESSION['admin_role']);
-
-                    $_SESSION['user_id']       = $user['id'];
-                    $_SESSION['user_fullname'] = $user['full_name'];
-                    $_SESSION['user_email']    = $user['email'];
-                    $_SESSION['user_phone']    = $user['phone'] ?? '';
-                    getCsrfToken();
-                    session_write_close();
-
-                    echo json_encode([
-                        'status'  => 'success',
-                        'role'    => 'customer',
-                        'message' => 'Đăng nhập thành công!',
-                        'user'    => [
-                            'full_name' => $user['full_name'],
-                            'email'     => $user['email'],
-                            'phone'     => $user['phone'] ?? ''
-                        ]
-                    ], JSON_UNESCAPED_UNICODE);
-                    exit;
-                }
-            }
-            $userStmt->close();
+    if ($user && password_verify($password, $user['password'])) {
+        if ((int)$user['status'] !== 1) {
+            jsonResponse([
+                'status'  => 'error',
+                'message' => 'Tài khoản của bạn hiện đang bị khóa. Vui lòng liên hệ bộ phận CSKH!'
+            ], 403);
         }
+
+        clearLoginAttempts($conn, $loginKey);
+        session_regenerate_id(true);
+        unset($_SESSION['admin_logged_in'], $_SESSION['admin_id'], $_SESSION['admin_username'], $_SESSION['admin_name'], $_SESSION['admin_role']);
+
+        $_SESSION['user_id']       = (int)$user['id'];
+        $_SESSION['user_fullname'] = $user['full_name'];
+        $_SESSION['user_email']    = $user['email'];
+        $_SESSION['user_phone']    = $user['phone'] ?? '';
+        $_SESSION['last_activity'] = time();
+        getCsrfToken();
+        session_write_close();
+
+        jsonResponse([
+            'status'  => 'success',
+            'role'    => 'customer',
+            'message' => 'Đăng nhập thành công!',
+            'user'    => [
+                'full_name' => $user['full_name'],
+                'email'     => $user['email'],
+                'phone'     => $user['phone'] ?? ''
+            ]
+        ]);
     }
 
     $errMsg = recordFailedLoginAttempt($conn, $loginKey);
-    echo json_encode(['status' => 'error', 'message' => $errMsg], JSON_UNESCAPED_UNICODE);
-    exit;
+    jsonResponse(['status' => 'error', 'message' => $errMsg], 401);
 }
 
 // 3. Đăng ký tài khoản khách hàng mới
 if ($action === 'register') {
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-        http_response_code(405);
-        echo json_encode(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], JSON_UNESCAPED_UNICODE);
-        exit;
+    if ($rateMsg = checkAndConsumeRateLimit($conn, 'register', '', 5, 600)) {
+        jsonResponse(['status' => 'error', 'message' => $rateMsg], 429);
     }
-    requireCsrfToken();
 
-    require_once 'CskhService.php';
     $fullName        = trim($_POST['full_name'] ?? '');
     $username        = trim($_POST['username'] ?? '');
     $email           = trim($_POST['email'] ?? '');
@@ -159,18 +150,16 @@ if ($action === 'register') {
     $service    = new CskhService();
     $validation = $service->validateRegistrationInput($fullName, $username, $email, $phone, $password, $confirmPassword);
     if (!$validation['valid']) {
-        echo json_encode(['status' => 'error', 'message' => $validation['message']], JSON_UNESCAPED_UNICODE);
-        exit;
+        jsonResponse(['status' => 'error', 'message' => $validation['message']], 422);
     }
 
-    // Kiểm tra trùng username với admin_users để tránh xung đột khi đăng nhập chung
+    // Kiểm tra trùng username với admin_users
     $chkAdmin = $conn->prepare("SELECT id FROM admin_users WHERE username = ?");
     $chkAdmin->bind_param("s", $username);
     $chkAdmin->execute();
     if ($chkAdmin->get_result()->num_rows > 0) {
         $chkAdmin->close();
-        echo json_encode(['status' => 'error', 'message' => 'Tên đăng nhập này đã được sử dụng!'], JSON_UNESCAPED_UNICODE);
-        exit;
+        jsonResponse(['status' => 'error', 'message' => 'Tên đăng nhập này đã được sử dụng!'], 409);
     }
     $chkAdmin->close();
 
@@ -178,12 +167,10 @@ if ($action === 'register') {
     $chkUser = $conn->prepare("SELECT id, username, email FROM users WHERE username = ? OR email = ?");
     $chkUser->bind_param("ss", $username, $email);
     $chkUser->execute();
-    $dupRes = $chkUser->get_result();
-    if ($dup = $dupRes->fetch_assoc()) {
+    if ($dup = $chkUser->get_result()->fetch_assoc()) {
         $chkUser->close();
         $msg = ($dup['email'] === $email) ? 'Email này đã được đăng ký!' : 'Tên đăng nhập này đã tồn tại!';
-        echo json_encode(['status' => 'error', 'message' => $msg], JSON_UNESCAPED_UNICODE);
-        exit;
+        jsonResponse(['status' => 'error', 'message' => $msg], 409);
     }
     $chkUser->close();
 
@@ -194,49 +181,93 @@ if ($action === 'register') {
         "INSERT INTO users (username, password, full_name, email, phone, status) VALUES (?, ?, ?, ?, ?, 1)"
     );
     $insStmt->bind_param("sssss", $username, $hashedPassword, $fullName, $email, $phoneParam);
+    $insStmt->execute();
+    $newUserId = (int)$insStmt->insert_id;
+    $insStmt->close();
 
-    if ($insStmt->execute()) {
-        $newUserId = $insStmt->insert_id;
-        $insStmt->close();
+    session_regenerate_id(true);
+    unset($_SESSION['admin_logged_in'], $_SESSION['admin_id'], $_SESSION['admin_username'], $_SESSION['admin_name'], $_SESSION['admin_role']);
 
-        session_regenerate_id(true);
-        unset($_SESSION['admin_logged_in'], $_SESSION['admin_id'], $_SESSION['admin_username'], $_SESSION['admin_name'], $_SESSION['admin_role']);
+    $_SESSION['user_id']       = $newUserId;
+    $_SESSION['user_fullname'] = $fullName;
+    $_SESSION['user_email']    = $email;
+    $_SESSION['user_phone']    = $phone;
+    $_SESSION['last_activity'] = time();
+    getCsrfToken();
+    session_write_close();
 
-        $_SESSION['user_id']       = $newUserId;
-        $_SESSION['user_fullname'] = $fullName;
-        $_SESSION['user_email']    = $email;
-        $_SESSION['user_phone']    = $phone;
-        getCsrfToken();
-        session_write_close();
-
-        echo json_encode([
-            'status'  => 'success',
-            'role'    => 'customer',
-            'message' => 'Đăng ký tài khoản thành công!',
-            'user'    => [
-                'full_name' => $fullName,
-                'email'     => $email,
-                'phone'     => $phone
-            ]
-        ], JSON_UNESCAPED_UNICODE);
-    } else {
-        $insStmt->close();
-        echo json_encode(['status' => 'error', 'message' => 'Không thể tạo tài khoản lúc này. Vui lòng thử lại!'], JSON_UNESCAPED_UNICODE);
-    }
-    exit;
+    jsonResponse([
+        'status'  => 'success',
+        'role'    => 'customer',
+        'message' => 'Đăng ký tài khoản thành công!',
+        'user'    => [
+            'full_name' => $fullName,
+            'email'     => $email,
+            'phone'     => $phone
+        ]
+    ]);
 }
 
-// 4. Đăng xuất (chỉ chấp nhận POST để chống CSRF logout)
+// 4. Đổi mật khẩu (dành cho tài khoản đang đăng nhập)
+if ($action === 'change_password') {
+    $isAdmin    = isset($_SESSION['admin_id']);
+    $isCustomer = isset($_SESSION['user_id']);
+    if (!$isAdmin && !$isCustomer) {
+        jsonResponse(['status' => 'unauthorized', 'message' => 'Vui lòng đăng nhập để đổi mật khẩu!'], 401);
+    }
+
+    $currentPass = $_POST['current_password'] ?? '';
+    $newPass     = $_POST['new_password'] ?? '';
+    $confirmPass = $_POST['confirm_password'] ?? '';
+
+    if ($currentPass === '' || strlen($newPass) < 6 || strlen($newPass) > 128) {
+        jsonResponse(['status' => 'error', 'message' => 'Mật khẩu mới phải từ 6 đến 128 ký tự!'], 422);
+    }
+    if ($newPass !== $confirmPass) {
+        jsonResponse(['status' => 'error', 'message' => 'Mật khẩu xác nhận không khớp!'], 422);
+    }
+
+    $table = $isAdmin ? 'admin_users' : 'users';
+    $id    = $isAdmin ? (int)$_SESSION['admin_id'] : (int)$_SESSION['user_id'];
+
+    $stmt = $conn->prepare("SELECT password FROM {$table} WHERE id = ?");
+    $stmt->bind_param("i", $id);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    if (!$row || !password_verify($currentPass, $row['password'])) {
+        jsonResponse(['status' => 'error', 'message' => 'Mật khẩu hiện tại không chính xác!'], 401);
+    }
+
+    $newHash = password_hash($newPass, PASSWORD_DEFAULT);
+    $upd     = $conn->prepare("UPDATE {$table} SET password = ? WHERE id = ?");
+    $upd->bind_param("si", $newHash, $id);
+    $upd->execute();
+    $upd->close();
+
+    session_regenerate_id(true);
+    jsonResponse(['status' => 'success', 'message' => 'Đổi mật khẩu thành công!']);
+}
+
+// 5. Đăng xuất
 if ($action === 'logout') {
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-        http_response_code(405);
-        echo json_encode(['status' => 'error', 'message' => 'Phương thức không hợp lệ!'], JSON_UNESCAPED_UNICODE);
-        exit;
-    }
-    requireCsrfToken();
     $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $params = session_get_cookie_params();
+        setcookie(
+            session_name(),
+            '',
+            time() - 42000,
+            $params['path'],
+            $params['domain'],
+            $params['secure'],
+            $params['httponly']
+        );
+    }
     session_destroy();
-    echo json_encode(['status' => 'success', 'message' => 'Đã đăng xuất khỏi hệ thống!'], JSON_UNESCAPED_UNICODE);
-    exit;
+    jsonResponse(['status' => 'success', 'message' => 'Đã đăng xuất khỏi hệ thống!']);
 }
+
+jsonResponse(['status' => 'error', 'message' => 'Hành động không hợp lệ!'], 400);
 ?>

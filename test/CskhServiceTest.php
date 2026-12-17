@@ -27,7 +27,7 @@ final class CskhServiceTest extends TestCase
     public function testContactInputAcceptsValidData(): void
     {
         $r = $this->service->validateContactInput('Nguyễn Văn A', '0905123456', 'Tư vấn Mazda CX-5');
-        self::assertSame(['valid'=>true, 'message'=>'Hợp lệ'], $r);
+        self::assertSame(['valid'=>true], $r);
     }
 
     public function testContactInputTrimsWhitespace(): void
@@ -71,7 +71,7 @@ final class CskhServiceTest extends TestCase
     // US02: Sinh mã yêu cầu
     public function testGeneratedRequestCodeHasExpectedFormat(): void
     {
-        self::assertMatchesRegularExpression('/^LH\d{12}$/', $this->service->generateRequestCode());
+        self::assertMatchesRegularExpression('/^LH\d{6}[0-9A-F]{8}$/', $this->service->generateRequestCode());
     }
 
     public function testGeneratedRequestCodeIsStringWithCorrectLength(): void
@@ -79,7 +79,7 @@ final class CskhServiceTest extends TestCase
         $code = $this->service->generateRequestCode();
         self::assertIsString($code);
         self::assertStringStartsWith('LH', $code);
-        self::assertSame(14, strlen($code));
+        self::assertSame(16, strlen($code));
     }
 
     // US05: Chatbot và FAQ
@@ -215,5 +215,37 @@ final class CskhServiceTest extends TestCase
 
         self::assertFalse($this->service->evaluateLoginLockState(5, $expired, $now)['locked']);
         self::assertFalse($this->service->evaluateLoginLockState(3, null, $now)['locked']);
+    }
+
+    // Kiểm tra quy tắc chuyển trạng thái nghiệp vụ
+    public function testStatusTransitionFollowsBusinessRules(): void
+    {
+        self::assertTrue($this->service->isValidStatusTransition('Chưa xử lý', 'Đang xử lý', 'staff'));
+        self::assertTrue($this->service->isValidStatusTransition('Đang xử lý', 'Đã xử lý', 'staff'));
+        self::assertTrue($this->service->isValidStatusTransition('Đã xử lý', 'Đã xử lý', 'staff'));
+        self::assertFalse($this->service->isValidStatusTransition('Đã xử lý', 'Chưa xử lý', 'staff'));
+        self::assertFalse($this->service->isValidStatusTransition('Đã xử lý', 'Đang xử lý', 'staff'));
+        self::assertTrue($this->service->isValidStatusTransition('Đã xử lý', 'Đang xử lý', 'admin'));
+    }
+
+    // Thuật toán FAQ tránh khớp nhầm từ khóa quá ngắn
+    public function testChatbotAvoidsMatchingTooShortOrPartialKeywords(): void
+    {
+        $faqs = [
+            ['faq_id' => 10, 'question' => 'Hỏi chung', 'answer' => 'Trả lời A', 'keywords' => 'a, xe', 'is_active' => 1],
+            ['faq_id' => 11, 'question' => 'Xem hóa đơn', 'answer' => 'Trả lời hóa đơn', 'keywords' => 'hóa đơn, xem lịch sử', 'is_active' => 1],
+        ];
+        $r = $this->service->processChatMessage('Tôi muốn xem lịch sử hóa đơn', $faqs);
+        self::assertSame('faq', $r['type']);
+        self::assertSame(11, $r['faq_id']);
+    }
+
+    // Kiểm tra validate FAQ & che SĐT
+    public function testFaqValidationAndPhoneMasking(): void
+    {
+        self::assertTrue($this->service->validateFaqInput('Giá xe?', 'Từ 800 triệu', 'giá xe, báo giá')['valid']);
+        self::assertFalse($this->service->validateFaqInput('', 'Trả lời', 'từ khóa')['valid']);
+        self::assertFalse($this->service->validateFaqInput('Hỏi', 'Trả lời', 'a, b')['valid']);
+        self::assertSame('0905***456', $this->service->maskPhone('0905123456'));
     }
 }

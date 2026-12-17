@@ -117,4 +117,39 @@ final class SecurityTest extends TestCase
             self::assertFalse($this->service->isValidRequestStatus($badStatus));
         }
     }
+
+    /**
+     * ST07: Mã yêu cầu sinh ra không trùng lặp khi gọi liên tiếp (khó đoán)
+     */
+    public function testGeneratedRequestCodesAreUniqueAndUnpredictable(): void
+    {
+        $codes = [];
+        for ($i = 0; $i < 100; $i++) {
+            $codes[] = $this->service->generateRequestCode();
+        }
+        self::assertCount(100, array_unique($codes));
+    }
+
+    /**
+     * ST08: Kiểm tra phòng chống IDOR phiên chat, DOM XSS ở admin FAQ và khóa đồng thời
+     */
+    public function testSecurityControlsAcrossCriticalEndpoints(): void
+    {
+        $chatApi       = file_get_contents(__DIR__ . '/../chat_api.php');
+        $adminChatApi  = file_get_contents(__DIR__ . '/../admin_chat_api.php');
+        $adminDash     = file_get_contents(__DIR__ . '/../admin_dashboard.php');
+
+        self::assertNotFalse($chatApi);
+        self::assertNotFalse($adminChatApi);
+        self::assertNotFalse($adminDash);
+
+        // chat_api không nhận session_code từ $_POST để chiếm phiên người khác
+        self::assertStringNotContainsString("\$_POST['session_code']", $chatApi);
+        // Không để bot chen ngang khi waiting hoặc assigned
+        self::assertStringContainsString("\$convStatus === 'assigned' || \$convStatus === 'waiting'", $chatApi);
+        // admin_chat_api dùng FOR UPDATE chống race condition
+        self::assertStringContainsString('FOR UPDATE', $adminChatApi);
+        // admin_dashboard không còn nội suy chuỗi vào onclick="openFaqModal(${...})"
+        self::assertStringNotContainsString('openFaqModal(${', $adminDash);
+    }
 }

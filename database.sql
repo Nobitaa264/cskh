@@ -1,6 +1,6 @@
 ﻿-- ==========================================================
 -- HỆ THỐNG WEBSITE KINH DOANH Ô TÔ & CSKH - AUTOCARE
--- Database: autocar_db (Đầy đủ 10 bảng, hỗ trợ cả cài mới & nâng cấp)
+-- Database: autocar_db (Đầy đủ 13 bảng, hỗ trợ cả cài mới & nâng cấp)
 -- Engine: InnoDB | Charset: utf8mb4_unicode_ci
 -- ==========================================================
 
@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS `lien_he` (
 CREATE TABLE IF NOT EXISTS `contact_requests` (
   `request_id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   `request_code` VARCHAR(20) NOT NULL UNIQUE,
+  `user_id` INT NULL,
   `customer_name` VARCHAR(100) NOT NULL,
   `phone` VARCHAR(20) NOT NULL,
   `email` VARCHAR(100) NULL,
@@ -112,6 +113,11 @@ CREATE TABLE IF NOT EXISTS `contact_requests` (
   `processed_by` INT NULL,
   INDEX `idx_contact_status` (`status`),
   INDEX `idx_contact_created` (`created_at`),
+  INDEX `idx_contact_user` (`user_id`),
+  INDEX `idx_contact_phone` (`phone`),
+  CONSTRAINT `fk_contact_user` FOREIGN KEY (`user_id`)
+    REFERENCES `users` (`id`)
+    ON UPDATE CASCADE ON DELETE SET NULL,
   CONSTRAINT `fk_contact_processed_by` FOREIGN KEY (`processed_by`)
     REFERENCES `admin_users` (`id`)
     ON UPDATE CASCADE ON DELETE SET NULL
@@ -154,6 +160,7 @@ CREATE TABLE IF NOT EXISTS `chat_faq` (
 CREATE TABLE IF NOT EXISTS `chat_conversations` (
   `conversation_id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   `session_code` VARCHAR(40) NOT NULL UNIQUE,
+  `user_id` INT NULL,
   `customer_name` VARCHAR(100) NULL,
   `customer_phone` VARCHAR(20) NULL,
   `customer_email` VARCHAR(100) NULL,
@@ -163,6 +170,10 @@ CREATE TABLE IF NOT EXISTS `chat_conversations` (
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX `idx_conversation_status` (`status`),
+  INDEX `idx_conversation_user` (`user_id`),
+  CONSTRAINT `fk_conversation_user` FOREIGN KEY (`user_id`)
+    REFERENCES `users` (`id`)
+    ON UPDATE CASCADE ON DELETE SET NULL,
   CONSTRAINT `fk_conversation_request` FOREIGN KEY (`request_id`)
     REFERENCES `contact_requests` (`request_id`)
     ON UPDATE CASCADE ON DELETE SET NULL,
@@ -203,6 +214,51 @@ CREATE TABLE IF NOT EXISTS `login_attempts` (
   `failed_count` INT NOT NULL DEFAULT 0,
   `locked_until` DATETIME NULL,
   `last_attempt_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------
+-- 11. Bảng lịch sử thay đổi trạng thái yêu cầu (request_status_history)
+-- ----------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `request_status_history` (
+  `history_id` INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `request_id` INT NOT NULL,
+  `old_status` VARCHAR(50) NULL,
+  `new_status` VARCHAR(50) NOT NULL,
+  `changed_by` INT NULL,
+  `changed_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_status_history_req` (`request_id`, `changed_at`),
+  CONSTRAINT `fk_history_request` FOREIGN KEY (`request_id`)
+    REFERENCES `contact_requests` (`request_id`)
+    ON UPDATE CASCADE ON DELETE CASCADE,
+  CONSTRAINT `fk_history_admin` FOREIGN KEY (`changed_by`)
+    REFERENCES `admin_users` (`id`)
+    ON UPDATE CASCADE ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------
+-- 12. Bảng giới hạn tần suất (rate_limits)
+-- ----------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `rate_limits` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `rate_key` VARCHAR(180) NOT NULL UNIQUE,
+  `hit_count` INT NOT NULL DEFAULT 1,
+  `window_start` DATETIME NOT NULL,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------
+-- 13. Bảng token đặt lại mật khẩu 1 lần có thời hạn (password_reset_tokens)
+-- ----------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `password_reset_tokens` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `admin_id` INT NOT NULL,
+  `token_hash` CHAR(64) NOT NULL UNIQUE,
+  `expires_at` DATETIME NOT NULL,
+  `used_at` DATETIME NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT `fk_reset_admin` FOREIGN KEY (`admin_id`)
+    REFERENCES `admin_users` (`id`)
+    ON UPDATE CASCADE ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

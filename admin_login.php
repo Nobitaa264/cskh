@@ -4,11 +4,14 @@ if (isset($_SESSION['admin_id'])) {
     header("Location: admin_dashboard.php");
     exit;
 }
+$csrfToken = getCsrfToken();
 ?>
 <!doctype html>
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
     <title>AutoCare - Đăng nhập Quản trị</title>
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -114,29 +117,45 @@ if (isset($_SESSION['admin_id'])) {
         document.getElementById("forgotFormBox").style.display = showForgot ? "block" : "none";
       }
 
+      function getCsrf() {
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        return meta ? meta.getAttribute("content") : "";
+      }
+
       document.getElementById("frmLogin").addEventListener("submit", function (e) {
         e.preventDefault();
         let formData = new FormData(this);
 
-        fetch("login.php", { method: "POST", body: formData, credentials: "same-origin" })
+        fetch("login.php", {
+          method: "POST",
+          headers: { "X-CSRF-Token": getCsrf() },
+          body: formData,
+          credentials: "same-origin"
+        })
           .then((res) => res.json())
           .then((data) => {
             if (data.status === "success") {
               window.location.href = "admin_dashboard.php";
             } else {
-              alert(data.message);
+              alert(data.message || "Đăng nhập thất bại!");
             }
-          });
+          })
+          .catch(() => alert("Lỗi kết nối máy chủ!"));
       });
 
       document.getElementById("frmForgot").addEventListener("submit", function (e) {
         e.preventDefault();
         let formData = new FormData(this);
 
-        fetch("forgot_password.php", { method: "POST", body: formData })
+        fetch("forgot_password.php", {
+          method: "POST",
+          headers: { "X-CSRF-Token": getCsrf() },
+          body: formData,
+          credentials: "same-origin"
+        })
           .then((res) => res.json())
           .then((data) => {
-            alert(data.message);
+            alert(data.message || "Có lỗi xảy ra!");
             if (data.status === "success") {
               this.reset();
               toggleForgot(false);

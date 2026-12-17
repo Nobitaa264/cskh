@@ -1,5 +1,5 @@
 # Bảo vệ các file cấu hình, SQL và thư mục kiểm thử khỏi truy cập trực tiếp qua HTTP
-<FilesMatch "^(config\.php|database\.sql|composer\.json|composer\.lock|phpunit\.xml|README\.md)$">
+<FilesMatch "^(config\.php|config\.example\.php|db_connect\.example\.php|database\.sql|composer\.json|composer\.lock|phpunit\.xml|README\.md|\.gitignore)$">
     Require all denied
 </FilesMatch>
 

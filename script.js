@@ -387,6 +387,9 @@ function updateUserUI(user, role) {
       <span style="color: #f8fafc; font-size: 0.9rem;">
         <i class="fas fa-user-check" style="color: #10b981;"></i> Xin chào, <strong>${escHtml(user.full_name)}</strong>
       </span>
+      <button type="button" onclick="showMyRequests()" style="padding: 7px 14px; border-radius: 10px; background: rgba(162, 155, 254, 0.18); border: 1px solid rgba(162, 155, 254, 0.4); color: #e2e8f0; cursor: pointer; font-size: 0.85rem;">
+        <i class="fas fa-list-alt"></i> Yêu cầu của tôi
+      </button>
       <button type="button" onclick="logoutUser()" style="padding: 7px 14px; border-radius: 10px; background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; cursor: pointer; font-size: 0.85rem;">
         Đăng xuất
       </button>
@@ -420,26 +423,30 @@ document.addEventListener("DOMContentLoaded", function () {
       const formData = new FormData(this);
       formData.append("action", "login");
 
-      fetch("user_auth.php", {
-        method: "POST",
-        body: formData,
-        credentials: "same-origin",
-      })
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.status === "success") {
-            if (data.role === "admin" && data.redirect) {
-              window.location.href = data.redirect;
-            } else {
-              closeUserLoginModal();
-              updateUserUI(data.user, "customer");
-              alert(data.message);
-            }
-          } else {
-            alert(data.message);
-          }
+      ensureCsrfToken().then((token) => {
+        fetch("user_auth.php", {
+          method: "POST",
+          headers: { "X-CSRF-Token": token },
+          body: formData,
+          credentials: "same-origin",
         })
-        .catch(() => alert("Lỗi kết nối máy chủ!"));
+          .then((res) => res.json())
+          .then((data) => {
+            if (data.status === "success") {
+              csrfToken = ""; // Làm mới CSRF token theo session mới sau khi đăng nhập
+              if (data.role === "admin" && data.redirect) {
+                window.location.href = data.redirect;
+              } else {
+                closeUserLoginModal();
+                updateUserUI(data.user, "customer");
+                alert(data.message);
+              }
+            } else {
+              alert(data.message || "Đăng nhập thất bại!");
+            }
+          })
+          .catch(() => alert("Lỗi kết nối máy chủ!"));
+      });
     });
   }
 
@@ -464,12 +471,13 @@ document.addEventListener("DOMContentLoaded", function () {
           .then((res) => res.json())
           .then((data) => {
             if (data.status === "success") {
+              csrfToken = ""; // Làm mới CSRF token theo session mới sau khi đăng ký
               this.reset();
               closeUserLoginModal();
               updateUserUI(data.user, "customer");
               alert(data.message);
             } else {
-              alert(data.message);
+              alert(data.message || "Đăng ký thất bại!");
             }
           })
           .catch(() => alert("Lỗi kết nối máy chủ!"))
@@ -481,6 +489,53 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 });
+
+function showMyRequests() {
+  const resultBox = document.getElementById("searchResult");
+  if (!resultBox) return;
+
+  fetch("get_requests.php?scope=mine", { credentials: "same-origin" })
+    .then((res) => res.json())
+    .then((data) => {
+      resultBox.style.display = "block";
+      if (data.status !== "success") {
+        resultBox.innerHTML = `<p style="color:#ef4444;font-size:0.9rem;margin:0">${escHtml(data.message || "Không thể tải danh sách yêu cầu!")}</p>`;
+        return;
+      }
+      if (!data.data || data.data.length === 0) {
+        resultBox.innerHTML = '<p style="color:#cbd5e1;font-size:0.9rem;margin:0">Bạn chưa gửi yêu cầu hỗ trợ nào.</p>';
+        return;
+      }
+      let html = '<div style="margin-bottom:8px"><strong style="color:#a29bfe;font-size:0.92rem">Danh sách yêu cầu của bạn:</strong></div>';
+      data.data.forEach((req) => {
+        const badgeColor = req.status === "Chưa xử lý" ? "#ef4444" : req.status === "Đang xử lý" ? "#f59e0b" : "#10b981";
+        html += `
+          <div style="background:rgba(255,255,255,0.06);padding:10px 12px;border-radius:8px;margin-top:8px;border:1px solid rgba(255,255,255,0.1);display:flex;justify-content:space-between;align-items:center;gap:10px">
+            <div>
+              <div style="font-size:0.88rem;color:#fff"><strong>#${escHtml(req.request_code)}</strong> · <span style="color:${badgeColor};font-weight:600">${escHtml(req.status)}</span></div>
+              <div style="font-size:0.8rem;color:#cbd5e1;margin-top:2px">${escHtml(req.content).slice(0, 70)}</div>
+            </div>
+            <button type="button" class="btn-sm btn-primary" style="width:auto !important;padding:6px 12px !important;font-size:0.8rem !important;white-space:nowrap" onclick="inspectMyRequest('${escHtml(req.request_code)}')">Xem</button>
+          </div>
+        `;
+      });
+      resultBox.innerHTML = html;
+      resultBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    })
+    .catch(() => {
+      resultBox.style.display = "block";
+      resultBox.innerHTML = '<p style="color:#ef4444;font-size:0.9rem;margin:0">Lỗi kết nối máy chủ!</p>';
+    });
+}
+
+function inspectMyRequest(code) {
+  const codeInput = document.getElementById("searchCode");
+  const frmSearch = document.getElementById("frmSearch");
+  if (codeInput && frmSearch) {
+    codeInput.value = code;
+    frmSearch.dispatchEvent(new Event("submit", { cancelable: true }));
+  }
+}
 
 function logoutUser() {
   ensureCsrfToken().then((token) => {

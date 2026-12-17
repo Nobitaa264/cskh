@@ -374,4 +374,36 @@ final class IntegrationTest extends TestCase
         clearLoginAttempts($this->db(), $testKey);
         $this->assertNull(checkLoginLocked($this->db(), $testKey));
     }
+
+    // ================================================================
+    // IT12: Kiểm tra bảng request_status_history và rate_limits
+    // ================================================================
+    public function testRateLimitAndStatusHistoryWorkCorrectly(): void
+    {
+        require_once __DIR__ . '/../login_rate_limiter.php';
+
+        $rateAction = 'it_test_action';
+        $rateId     = 'test_' . time();
+
+        $clean = $this->db()->prepare("DELETE FROM rate_limits WHERE rate_key LIKE ?");
+        $like  = $rateAction . '|%';
+        $clean->bind_param("s", $like);
+        $clean->execute();
+        $clean->close();
+
+        $this->assertNull(checkAndConsumeRateLimit($this->db(), $rateAction, $rateId, 2, 60));
+        $this->assertNull(checkAndConsumeRateLimit($this->db(), $rateAction, $rateId, 2, 60));
+        $this->assertNotNull(checkAndConsumeRateLimit($this->db(), $rateAction, $rateId, 2, 60));
+
+        $clean = $this->db()->prepare("DELETE FROM rate_limits WHERE rate_key LIKE ?");
+        $clean->bind_param("s", $like);
+        $clean->execute();
+        $clean->close();
+
+        // Kiểm tra tồn tại bảng request_status_history và password_reset_tokens
+        $res1 = $this->db()->query("SHOW TABLES LIKE 'request_status_history'");
+        $res2 = $this->db()->query("SHOW TABLES LIKE 'password_reset_tokens'");
+        $this->assertSame(1, $res1->num_rows);
+        $this->assertSame(1, $res2->num_rows);
+    }
 }
