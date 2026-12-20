@@ -69,3 +69,13 @@ Hoặc chạy trực tiếp:
 - **Lỗi `403 Forbidden` khi gửi form/Fetch POST:** Phiên làm việc hết hạn hoặc thiếu CSRF token → tải lại trang (F5) để nhận token mới.
 - **Lỗi `429 Too Many Requests` khi đăng nhập:** Đã nhập sai mật khẩu quá 5 lần → đợi hết 15 phút (hoặc xóa bản ghi thử nghiệm trong bảng `login_attempts` khi test nội bộ).
 - **Lỗi thiếu `mbstring`:** Mở `C:\xampp\php\php.ini`, bỏ dấu `;` ở dòng `extension=mbstring` rồi khởi động lại Apache.
+
+**STT** | **Họ và tên** | **MSSV** | **Nhiệm vụ phụ trách chính** | **Đóng góp**
+
+**1** | Nguyễn Đình Minh Đạt | 3120224028 | Trưởng nhóm; Phân tích yêu cầu; Xây dựng lớp nghiệp vụ CskhService, API Chatbot/Chat trực tiếp, tích hợp PHPUnit (Unit/Integration/Security Test)  bảo mật hệ thống. Tổng hợp tài liệu Requirement & Design và báo cáo dự án. | 25%
+
+**2** | Nguyễn Hữu Tuân | 3120224170 | Phát triển Backend PHP | 25%
+
+**3** | Dương Quang Sơn | 3120224123 | Phát triển Frontend giao diện, Chatbox & Fetch API kèm CSRF. | 25%
+
+**4** | Phạm Huy Hoàng | 3120224062 | Thiết kế kịch bản kiểm thử (45 Test Cases), kiểm thử, thiết kế CSDL. | 25%
