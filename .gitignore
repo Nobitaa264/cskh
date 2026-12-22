@@ -18,5 +18,4 @@ db_connect.php
 reset_password.php
 reset_admin_password.php
 *.zip
-*.docx
 ~$*
