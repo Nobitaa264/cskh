@@ -81,7 +81,7 @@ Hoặc sử dụng PowerShell tại thư mục dự án:
 Get-Content database.sql | C:\xampp\mysql\bin\mysql.exe -u root
 ```
 
-File `database.sql` bao gồm cấu trúc và dữ liệu khởi tạo cho 13 bảng của hệ thống, đồng thời hỗ trợ chạy lại trên cơ sở dữ liệu đã tồn tại theo thiết kế SQL.
+File `database.sql` bao gồm cấu trúc và dữ liệu khởi tạo cho 12 bảng của hệ thống, đồng thời hỗ trợ chạy lại trên cơ sở dữ liệu đã tồn tại theo thiết kế SQL.
 
 ### Bước 3. Cấu hình kết nối cơ sở dữ liệu
 
@@ -233,7 +233,7 @@ Hệ thống sử dụng MySQL/MariaDB với cơ sở dữ liệu:
 autocar_db
 ```
 
-Cơ sở dữ liệu gồm 13 bảng phục vụ các nghiệp vụ chính:
+Cơ sở dữ liệu gồm 12 bảng phục vụ các nghiệp vụ chính:
 
 - Quản lý tài khoản khách hàng.
 - Quản lý tài khoản quản trị và nhân viên.

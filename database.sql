@@ -1,6 +1,6 @@
 ﻿-- ==========================================================
 -- HỆ THỐNG WEBSITE KINH DOANH Ô TÔ & CSKH - AUTOCARE
--- Database: autocar_db (Đầy đủ 13 bảng, hỗ trợ cả cài mới & nâng cấp)
+-- Database: autocar_db (Đầy đủ 12 bảng, hỗ trợ cả cài mới & nâng cấp)
 -- Engine: InnoDB | Charset: utf8mb4_unicode_ci
 -- ==========================================================
 
@@ -13,7 +13,7 @@ USE `autocar_db`;
 SET FOREIGN_KEY_CHECKS = 0;
 
 -- ==========================================================
--- PHẦN 1: CÁC BẢNG HỆ THỐNG CHÍNH (TÀI KHOẢN, XE, LIÊN HỆ CŨ)
+-- PHẦN 1: CÁC BẢNG HỆ THỐNG CHÍNH (TÀI KHOẢN, XE)
 -- ==========================================================
 
 -- ----------------------------------------------------------
@@ -74,20 +74,6 @@ CREATE TABLE IF NOT EXISTS `xe` (
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX `idx_xe_hang` (`hang_xe`),
   INDEX `idx_xe_trang_thai` (`trang_thai`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- ----------------------------------------------------------
--- 4. Bảng liên hệ nhanh cũ (lien_he - Giữ lại để tương thích)
--- ----------------------------------------------------------
-CREATE TABLE IF NOT EXISTS `lien_he` (
-  `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  `ho_ten` VARCHAR(100) NOT NULL,
-  `email` VARCHAR(100) NULL,
-  `so_dien_thoai` VARCHAR(20) NOT NULL,
-  `tieu_de` VARCHAR(200) NULL,
-  `noi_dung` TEXT NOT NULL,
-  `trang_thai` ENUM('chua_xu_ly', 'da_lien_he') NOT NULL DEFAULT 'chua_xu_ly',
-  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ==========================================================
